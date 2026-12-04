@@ -1,0 +1,494 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>V2: Utah Air Quality Feed</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            font: 14px system-ui,sans-serif;
+            background: #f8fafc;
+            color: #0f172a;
+            margin: 0;
+            padding: 24px
+        }
+
+        main {
+            max-width: 1250px;
+            margin: auto
+        }
+
+        h1 {
+            font-size: 27px;
+            margin: 0
+        }
+
+        h2 {
+            font-size: 17px;
+            margin: 0 0 8px
+        }
+
+        p {
+            color: #64748b;
+            margin: 6px 0 14px
+        }
+
+        .card {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 9px;
+            padding: 18px;
+            margin-bottom: 16px;
+            min-width: 0
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 16px
+        }
+
+        .controls {
+            display: flex;
+            gap: 18px;
+            flex-wrap: wrap;
+            align-items: end
+        }
+
+        label {
+            display: grid;
+            gap: 5px;
+            font-weight: 600
+        }
+
+        select, input, button {
+            font: inherit;
+            padding: 7px;
+            border: 1px solid #cbd5e1;
+            border-radius: 5px;
+            background: white
+        }
+
+        svg {
+            width: 100%;
+            height: auto;
+            display: block
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            font-size: 12px
+        }
+
+        td, th {
+            padding: 10px;
+            border: 1px solid #e2e8f0;
+            text-align: center
+        }
+
+        th {
+            background: #f1f5f9
+        }
+
+        .low {
+            background: #ccfbf1
+        }
+
+        .mod {
+            background: #fef3c7
+        }
+
+        .high {
+            background: #ede9fe
+        }
+
+        .muted {
+            color: #64748b;
+            font-size: 12px
+        }
+
+        .readout {
+            background: #f1f5f9;
+            padding: 12px;
+            border-radius: 6px;
+            margin: 10px 0;
+            line-height: 1.8
+        }
+
+        .legend {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            font-size: 12px
+        }
+
+        .swatch {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            margin-right: 4px;
+            vertical-align: middle
+        }
+
+        #heat {
+            overflow: auto
+        }
+
+            #heat svg {
+                min-width: 760px
+            }
+
+        #tip {
+            position: fixed;
+            pointer-events: none;
+            background: #0f172a;
+            color: white;
+            padding: 8px;
+            border-radius: 5px;
+            display: none;
+            z-index: 10;
+            font-size: 12px
+        }
+
+        @media(max-width:850px) {
+            .grid {
+                grid-template-columns: 1fr
+            }
+
+            body {
+                padding: 12px
+            }
+        }
+
+        .group-help {
+            display: inline-block;
+            position: relative;
+            vertical-align: middle;
+        }
+
+            .group-help summary {
+                display: inline-grid;
+                place-items: center;
+                width: 23px;
+                height: 23px;
+                border: 1px solid #94a3b8;
+                border-radius: 50%;
+                color: #334155;
+                background: white;
+                cursor: pointer;
+                font-size: 14px;
+                list-style: none;
+            }
+
+                .group-help summary::-webkit-details-marker {
+                    display: none;
+                }
+
+            .group-help .help-panel {
+                display: none;
+                position: absolute;
+                right: 0;
+                top: 100%;
+                width: min(290px, 75vw);
+                padding: 12px;
+                background: #fff;
+                border: 1px solid #cbd5e1;
+                border-radius: 6px;
+                box-shadow: 0 4px 16px #0f172a22;
+                z-index: 12;
+                font-size: 13px;
+                font-weight: 400;
+                line-height: 1.5;
+            }
+
+            .group-help:hover .help-panel, .group-help:focus-within .help-panel, .group-help[open] .help-panel {
+                display: block;
+            }
+
+        .help-panel p {
+            margin: 5px 0 9px;
+            color: #334155;
+        }
+
+        .limitations li {
+            margin: 8px 0;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Utah Air Quality Feed</h1><p>Explore recent air quality by location and pollutant.</p><div class="card controls"><label>Monitoring location<select id="site"></select></label><label>Comparison location<select id="compare"></select></label><label>Time window<select id="window"><option value="72">Last 72 hours</option><option value="24">Last 24 hours</option><option value="168">Last 7 days</option><option value="9999" selected>All available data</option></select></label><label>Pollutant<select id="metric"></select></label><span id="loadstatus" role="status" class="muted">Loading data...</span><span id="coverage" class="muted"></span></div>
+        <div class="grid"><section class="card"><h2>Pollution Timeline</h2><p>This graph shows how pollution concentration (for the selected pollutant) has changed over time in the selected monitoring location. Hover to inspect all lines. Click to pin the selected hour across the dashboard. The gray dashed line shows the monitoring location's median. The y-axis adjusts to the displayed lines, so check the scale when comparing locations.</p><div id="legend" class="legend"></div><div id="timeline"></div><p id="pinstatus" class="muted" aria-live="polite"></p><button id="unpin" type="button">Deselect Date and Time</button></section><section class="card"><div style="display:flex;align-items:baseline;gap:8px"><h2>Outdoor Activity Guide Based On PM2.5</h2><details class="group-help"><summary aria-label="Which activity group applies to me?">?</summary><div class="help-panel"><strong>Which group applies to me?</strong><p><b>Sensitive group:</b> Children and teens, older adults, people with heart or lung disease (including asthma), and people who are particularly susceptible to particle pollution. Pregnancy may also increase vulnerability.</p><p><b>General group:</b> People without known increased susceptibility. Anyone can experience symptoms from particle pollution.</p><p>If unsure, use the more cautious guidance and consult a healthcare professional. For more information, click: <a href="https://document.airnow.gov/air-quality-guide-for-particle-pollution.pdf" target="_blank" rel="noopener">Guide for Particulate Pollution</a>.</p></div></details></div><p>Based on 24-hour fine particle pollution, regardless of the pollutant selected above.</p><div id="readout" class="readout"></div><table><thead><tr><th>Exertion</th><th>General group</th><th>Sensitive group</th></tr></thead><tbody id="matrix"></tbody></table><h3>Activity Recommendation Key</h3><div class="legend"><span><i class="swatch low"></i>Usual activity</span><span><i class="swatch mod"></i>Watch symptoms / reduce exertion</span><span><i class="swatch high"></i>Avoid prolonged exertion</span><span><i class="swatch" style="border:1px solid #cbd5e1"></i>No data</span></div><h3>24-hour PM2.5 Concentration Thresholds (µg/m³)</h3><div id="tierkey" class="legend" style="display:grid"><span style="background:#ccfbf1;padding:5px">Good: 0 to &lt;9.1</span><span style="background:#fef3c7;padding:5px">Moderate: 9.1 to &lt;35.5</span><span style="background:#fed7aa;padding:5px">Unhealthy for sensitive groups: 35.5 to &lt;55.5</span><span style="background:#ede9fe;padding:5px">Unhealthy or worse: ≥55.5</span><span>Missing or negative: insufficient data</span></div><p class="muted">Thresholds are based on official AQI breakpoints for PM2.5 found at: https://aqs.epa.gov/aqsweb/documents/codetables/aqi_breakpoints.html</p></section></div>
+        <div class="grid"><section class="card"><h2>Utah Monitoring Locations</h2><p>Click a station to select it. To zoom: use the + / − buttons or click on the map then press + / − on your keyboard. Drag to pan. Color shows the selected pollutant at the selected time.</p><button id="zoomin" type="button" aria-label="Zoom in">+</button> <button id="zoomout" type="button" aria-label="Zoom out">−</button> <button id="resetmap" type="button">Reset map zoom</button> <span id="maptime" class="muted"></span><div id="maplegend" class="legend"></div><div id="map"></div><p id="unmapped" class="muted"></p><p class="muted"></p></section><section class="card"><h2>Air Quality by Elevation</h2><p>Compare station elevation with pollutant concentration at the selected date/time. Click a point to select its station. The currently selected station is blue.</p><div id="elevation"></div><p id="elevationcount" class="muted"></p><p class="muted"></p></section></div><div class="grid"><section class="card"><h2>Monitoring Locations Comparison</h2><p>Click a station to select it. This graph displays all monitoring locations' pollutant concentration (for the selected pollutant) at the selected date/time. Missing readings are omitted.</p><label>Sort locations<select id="ranksort"><option value="desc">Descending (highest first)</option><option value="asc">Ascending (lowest first)</option><option value="alpha">Alphabetical (A-Z)</option></select></label><div class="legend" style="margin:10px 0" aria-label="Bar chart key"><span><i class="swatch" style="background:#2563eb"></i>Selected monitoring location</span><span><i class="swatch" style="background:#94a3b8"></i>Other monitoring locations</span></div><div id="rank"></div></section><section class="card"><h2>Weather Timeline</h2><p>These graphs display weather data at the selected location for the selected time frame.</p><div id="weather"></div></section></div>
+        <section class="card limitations">
+            <h2>Limitations</h2><ul>
+                <li><strong>Health guidance:</strong> The outdoor activity guide is illustrative, not official medical advice. Its concentration thresholds are based on EPA PM2.5 AQI breakpoints, but its activity recommendations are simplified. The highest category combines unhealthy, very unhealthy and hazardous conditions and should not be used to distinguish their severity.</li>
+                <li><strong>PM2.5 only:</strong> The guide uses the reported 24-hour PM2.5 average, not overall AQI or official real-time NowCast AQI. Other pollutants may pose risks even when PM2.5 is low. Consult <a href="https://www.airnow.gov/" target="_blank" rel="noopener">AirNow</a> for official air quality guidance.</li>
+                <li><strong>Correlation is not causation:</strong> Causation cannot be inferred from any of these graphs. Relationships between pollution, elevation and weather may reflect other factors such as emissions, geography or atmospheric conditions.</li>
+                <li><strong>Coverage and missing data:</strong> Stations measure conditions at specific locations, not personal exposure or entire counties. Missing readings are not zero; the monitoring site median uses only available measurements and is not a population-weighted statewide average.</li>
+                <li><strong>Geographic and temporal context:</strong> Station coordinates and elevations depend on the available metadata; stations without those fields are omitted from the relevant views. The feed covers a limited time period and cannot establish long-term trends. Weather values are shown in feed units where units are not confirmed.</li>
+            </ul>
+        </section>
+        <p class="muted">Source: The Department of Air Quality's XML feed found at https://air.utah.gov/airapi.html</p>
+        <p class="muted"><a>Information about each station like location and elevation was found at: https://air.utah.gov/network/Counties.htm</a></p>
+    </main><div id="tip"></div>
+    <script>
+        let raw = [];
+        // Station metadata: Utah DAQ 2025 network plan, station directory; USU 2025 technical report (Ouray/Red Wash).
+        const stations = {
+            "Cache County": [
+                "Smithfield (Cache County)",
+                41.84267,
+                -111.852064,
+                1379
+            ],
+            "Box Elder County": [
+                "Brigham City (Box Elder County)",
+                41.485039,
+                -112.021484,
+                1316
+            ],
+            "Weber County": [
+                "Harrisville (Weber County)",
+                41.302685,
+                -111.986476,
+                1320
+            ],
+            "Davis County": [
+                "Bountiful (Davis County)",
+                40.902945,
+                -111.884505,
+                1309
+            ],
+            "Salt Lake County": [
+                "Salt Lake City - Hawthorne",
+                40.734367,
+                -111.872221,
+                1308
+            ],
+            "Herriman": [
+                "Herriman #3",
+                40.496412,
+                -112.036329,
+                1534
+            ],
+            "Copper View": [
+                "Midvale - Copperview",
+                40.597911,
+                -111.894162,
+                1343
+            ],
+            "Environmental Quality": [
+                "Salt Lake City - DEQ Technical Center",
+                40.777028,
+                -111.94585,
+                1284
+            ],
+            "Lake Park": [
+                "West Valley City - Lake Park",
+                40.709905,
+                -112.008684,
+                1295
+            ],
+            "Near Road": [
+                "Murray - I-15 Near Road",
+                40.662868,
+                -111.901874,
+                1305
+            ],
+            "Red Butte": [
+                "Salt Lake City - Red Butte Canyon",
+                40.76656,
+                -111.828,
+                1517
+            ],
+            "Rose Park": [
+                "Salt Lake City - Rose Park",
+                40.795514,
+                -111.930996,
+                1283
+            ],
+            "ZZ": [
+                "Salt Lake City - Prison Site (ZZ)",
+                40.80793,
+                -112.087772,
+                1287
+            ],
+            "Utah County": [
+                "Lindon (Utah County)",
+                40.339505,
+                -111.713486,
+                1444
+            ],
+            "Spanish Fork": [
+                "Spanish Fork Airport",
+                40.136369,
+                -111.658011,
+                1380
+            ],
+            "Tooele County": [
+                "Erda (Tooele County)",
+                40.600565,
+                -112.355782,
+                1321
+            ],
+            "Duchesne County": [
+                "Roosevelt (Duchesne County)",
+                40.294175,
+                -110.008961,
+                1585
+            ],
+            "Uintah County": [
+                "Vernal (Uintah County)",
+                40.464812,
+                -109.560731,
+                1667
+            ],
+            "Price": [
+                "Price (Carbon County)",
+                39.595749,
+                -110.770097,
+                1737
+            ],
+            "Enoch": [
+                "Enoch (Iron County)",
+                37.747409,
+                -113.055482,
+                1693
+            ],
+            "Grand County": [
+                "Moab (Grand County)",
+                38.566055,
+                -109.537167,
+                1259
+            ],
+            "Washington County": [
+                "Hurricane (Washington County)",
+                37.179138,
+                -113.305105,
+                992
+            ],
+            "Redwash": [
+                "Red Wash (Uinta Basin)",
+                40.204,
+                -109.352,
+                1689
+            ],
+            "Ouray": [
+                "Ouray (Uinta Basin)",
+                40.055,
+                -109.688,
+                1464
+            ],
+            "Washakie Reservation": [
+                "Washakie Reservation (Box Elder County)",
+                null,
+                null,
+                null
+            ],
+            "Wasatch County": [
+                "Heber City (Wasatch County)",
+                40.49796757781393,
+                -111.39746734276333,
+                1736
+            ],
+            "Beach #4": [
+                "Magna - Beach #4",
+                40.734291541735764,
+                -112.21030123740503,
+                1284
+            ],
+            "Magna #2": [
+                "Magna #2",
+                40.80789404698568,
+                -112.08772211128542,
+                1305
+            ]
+        };
+        const displayName = s => stations[s]?.[0] || s;
+        const metrics = { pm25: ['Hourly PM2.5', 'µg/m³'], pm25_24hr_avg: ['24-hour PM2.5', 'µg/m³'], pm10: ['PM10', 'µg/m³'], ozone: ['Hourly ozone', 'ppm'], ozone_8hr_avg: ['8-hour ozone', 'ppm'], no2: ['Nitrogen dioxide', 'ppm'] };
+        const $ = id => document.getElementById(id), parse = d3.utcParse('%Y-%m-%dT%H:%M:%S'), fmt = d3.utcFormat('%b %d, %H:%M'), hour = 3600000; let sites, index, times, selected, x, visible, metric, lookup, median, colors; let pinned = false;
+        function number(v) { return v == null || !Number.isFinite(v) ? 'No data' : d3.format('.3~f')(v) }
+        function init() { raw.forEach(r => r.t = +parse(r.date)); sites = [...new Set(raw.map(r => r.site))].sort((a, b) => displayName(a).localeCompare(displayName(b))); index = new Map(raw.map(r => [r.site + '|' + r.t, r])); for (const id of ['site', 'compare']) { const old = $(id).value; $(id).replaceChildren(); if (id === 'compare') $(id).add(new Option('None', '')); sites.forEach(s => $(id).add(new Option(displayName(s), s))); $(id).value = sites.includes(old) ? old : id === 'site' ? (sites.includes('Salt Lake County') ? 'Salt Lake County' : sites[0]) : ''; } selected = null; pinned = false; render(); }
+        Object.entries(metrics).forEach(([k, v]) => $('metric').add(new Option(v[0], k))); $('metric').value = 'pm25_24hr_avg';
+        function get(s, t, k = metric) { return index.get(s + '|' + t)?.[k] ?? null }
+        function frame(id, w, h, m) { d3.select('#' + id).selectAll('*').remove(); const svg = d3.select('#' + id).append('svg').attr('viewBox', `0 0 ${w} ${h}`); return { svg, g: svg.append('g').attr('transform', `translate(${m.l},${m.t})`), w: w - m.l - m.r, h: h - m.t - m.b }; }
+        function render() { $('tip').style.display = 'none'; metric = $('metric').value; const end = d3.max(raw, r => r.t), start = Math.max(d3.min(raw, r => r.t), end - (+$('window').value - 1) * hour); times = d3.range(start, end + hour, hour); if (!times.includes(selected)) { selected = end; pinned = false; } visible = raw.filter(r => r.t >= start && r.t <= end); $('coverage').textContent = `${sites.length} sites | ${fmt(new Date(start))} - ${fmt(new Date(end))}`; const vals = visible.map(r => r[metric]).filter(Number.isFinite); const max = Math.max(1e-6, d3.max(vals) || 0); colors = d3.scaleSequential(d3.interpolateYlOrRd).domain([0, max]); median = new Map(times.map(t => [t, d3.median(sites.map(s => get(s, t)).filter(Number.isFinite)) ?? null])); timeline(); drawMap(); weather(); update(selected); }
+        const dateOnly = d3.utcFormat('%b %d');
+        const timeLabel = () => `Time (${dateOnly(new Date(times[0]))} - ${dateOnly(new Date(times[times.length - 1]))})`;
+        const pollutantLabel = () => `${metrics[metric][0]} (${metrics[metric][1]})`;
+        const timeTick = d => +$('window').value <= 72 ? d3.utcFormat('%b %d %H:%M')(d) : dateOnly(d);
+        function axisLabels(f, xLabel, yLabel, left = 48, bottom = 42) { if (xLabel) f.g.append('text').attr('x', f.w / 2).attr('y', f.h + bottom).attr('text-anchor', 'middle').attr('font-size', 12).text(xLabel); if (yLabel) f.g.append('text').attr('transform', `translate(${-left},${f.h / 2}) rotate(-90)`).attr('text-anchor', 'middle').attr('font-size', 12).text(yLabel); }
+        function timeline() {
+            const f = frame('timeline', 780, 330, { l: 82, r: 20, t: 18, b: 58 }); x = d3.scaleUtc().domain(d3.extent(times)).range([0, f.w]); // Fit the y-axis to the displayed lines for every pollutant.
+            const plottedSites = [...new Set([$('site').value, $('compare').value].filter(Boolean))];
+            const axisValues = times.flatMap(t => [...plottedSites.map(s => get(s, t)), median.get(t)]).filter(Number.isFinite);
+            const min = Math.min(0, d3.min(axisValues) ?? 0), max = Math.max(0, d3.max(axisValues) ?? 0);
+            const span = max - min;
+            const y = d3.scaleLinear().domain([min, span > 0 ? max + span * 0.08 : 0.001]).nice().range([f.h, 0]); f.g.append('g').attr('transform', `translate(0,${f.h})`).call(d3.axisBottom(x).ticks(6).tickFormat(timeTick)); f.g.append('g').call(d3.axisLeft(y).ticks(5)); axisLabels(f, timeLabel(), pollutantLabel(), 66); const series = [[$('site').value, '#2563eb', t => get($('site').value, t)], ...($('compare').value && $('compare').value !== $('site').value ? [[$('compare').value, '#0d9488', t => get($('compare').value, t)]] : []), ['Monitoring site median', '#64748b', t => median.get(t)]]; $('legend').replaceChildren(); series.forEach(([name, c, fn], i) => { const el = document.createElement('span'); const sw = document.createElement('i'); sw.className = 'swatch'; sw.style.background = c; el.append(sw, document.createTextNode(displayName(name))); $('legend').append(el); f.g.append('path').datum(times).attr('fill', 'none').attr('stroke', c).attr('stroke-width', i === 0 ? 2.5 : 1.7).attr('stroke-dasharray', name === 'Monitoring site median' ? '5 4' : null).attr('d', d3.line().defined(t => Number.isFinite(fn(t))).x(t => x(t)).y(t => y(fn(t)))); }); if (metric === 'pm25_24hr_avg') [35.5, 55.5].forEach((v, i) => { if (v > y.domain()[1] || v < y.domain()[0]) return; f.g.append('line').attr('x2', f.w).attr('y1', y(v)).attr('y2', y(v)).attr('stroke', i ? '#7c3aed' : '#d97706').attr('stroke-dasharray', '4 4'); f.g.append('text').attr('x', f.w - 4).attr('y', y(v) - 4).attr('text-anchor', 'end').attr('font-size', 10).text(v + ' category boundary'); }); f.g.append('line').attr('id', 'cursor').attr('y2', f.h).attr('stroke', '#334155').attr('stroke-dasharray', '3 3'); f.g.append('circle').attr('id', 'dot').attr('r', 4).attr('fill', '#2563eb').attr('stroke', 'white'); f.g.append('rect').attr('width', f.w).attr('height', f.h).attr('fill', 'transparent').on('pointermove click', function (e) { const t = times[d3.bisectCenter(times, +x.invert(d3.pointer(e, this)[0]))]; if (e.type === 'click') { pinned = true; update(t); } else if (!pinned && t !== selected) update(t); const tip = $('tip'); tip.replaceChildren(); const heading = document.createElement('strong'); heading.textContent = fmt(new Date(t)); tip.append(heading); series.forEach(([name, c, fn]) => { const row = document.createElement('div'); const sw = document.createElement('i'); sw.className = 'swatch'; sw.style.background = c; const v = fn(t); row.append(sw, document.createTextNode(displayName(name) + ': ' + number(v) + (Number.isFinite(v) ? ' ' + metrics[metric][1] : ''))); tip.append(row); }); tip.style.display = 'block'; tip.style.left = Math.max(0, Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8)) + 'px'; tip.style.top = Math.max(0, Math.min(e.clientY + 12, innerHeight - tip.offsetHeight - 8)) + 'px'; hoverLine.attr('x1', x(t)).attr('x2', x(t)).attr('display', null); hoverDots.attr('cx', x(t)).attr('cy', d => Number.isFinite(d[2](t)) ? y(d[2](t)) : 0).attr('display', d => Number.isFinite(d[2](t)) ? null : 'none'); }).on('pointerleave', () => { $('tip').style.display = 'none'; hoverLine.attr('display', 'none'); hoverDots.attr('display', 'none'); }); const hoverLine = f.g.append('line').attr('y2', f.h).attr('stroke', '#94a3b8').attr('stroke-dasharray', '2 3').attr('pointer-events', 'none').attr('display', 'none'); const hoverDots = f.g.selectAll('circle.hoverdot').data(series).join('circle').attr('class', 'hoverdot').attr('r', 4).attr('fill', d => d[1]).attr('stroke', 'white').attr('pointer-events', 'none').attr('display', 'none'); window.timelineY = y;
+        }
+        // Geographic overview; zoom to distinguish closely spaced stations.
+        let mapDots, elevationDots, mapTransform = d3.zoomIdentity;
+        function drawMap() {
+            const f = frame('map', 680, 490, { l: 10, r: 10, t: 10, b: 10 });
+            const outline = { type: 'Polygon', coordinates: [[[-114.05, 37], [-114.05, 42], [-111.05, 42], [-111.05, 41], [-109.05, 41], [-109.05, 37], [-114.05, 37]]] };
+            const projection = d3.geoMercator().fitExtent([[20, 15], [f.w - 20, f.h - 15]], outline);
+            const layer = f.g.append('g');
+            layer.append('path').datum(outline).attr('d', d3.geoPath(projection)).attr('fill', '#f1f5f9').attr('stroke', '#94a3b8');
+            const mapped = sites.filter(s => Number.isFinite(stations[s]?.[1]));
+            mapDots = layer.selectAll('circle').data(mapped).join('circle').attr('cx', s => projection([stations[s][2], stations[s][1]])[0]).attr('cy', s => projection([stations[s][2], stations[s][1]])[1]).attr('r', 6).attr('cursor', 'pointer');
+            const zoom = d3.zoom().scaleExtent([1, 16]).on('zoom', e => { mapTransform = e.transform; layer.attr('transform', e.transform); mapDots.attr('r', 6 / e.transform.k).attr('stroke-width', 2 / e.transform.k); });
+            f.svg.attr('tabindex', 0).attr('aria-label', 'Utah monitoring map; plus and minus zoom').call(zoom).on("wheel.zoom", null).call(zoom.transform, mapTransform); const zoomBy = k => f.svg.call(zoom.scaleBy, k); $('zoomin').onclick = () => zoomBy(1.5); $('zoomout').onclick = () => zoomBy(1 / 1.5); $('resetmap').onclick = () => f.svg.call(zoom.transform, d3.zoomIdentity); f.svg.on('keydown', e => { if (['+', '=', '-', '_'].includes(e.key)) { e.preventDefault(); zoomBy(e.key === '+' || e.key === '=' ? 1.5 : 1 / 1.5); } });
+            bindStation(mapDots);
+            $('unmapped').textContent = 'Not mapped (station coordinates unavailable): ' + (sites.filter(s => !mapped.includes(s)).map(displayName).join(', ') || 'None');
+            $('maplegend').replaceChildren();[0, .25, .5, .75, 1].forEach(q => { const v = colors.domain()[1] * q; const el = document.createElement('span'), sw = document.createElement('i'); sw.className = 'swatch'; sw.style.background = colors(v); el.append(sw, document.createTextNode(number(v))); $('maplegend').append(el); }); $('maplegend').append(' ' + metrics[metric][1] + ' | Gray: no reading | Blue outline: selected');
+        }
+        function bindStation(dots) { dots.on('pointermove', (e, s) => { const tip = $('tip'); tip.textContent = displayName(s) + ' | ' + fmt(new Date(selected)) + ' | ' + number(get(s, selected)) + ' ' + metrics[metric][1] + ' | Elevation: ' + (stations[s]?.[3] ?? 'Unknown') + ' m'; tip.style.display = 'block'; tip.style.left = Math.max(0, Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8)) + 'px'; tip.style.top = Math.max(0, Math.min(e.clientY + 12, innerHeight - tip.offsetHeight - 8)) + 'px'; }).on('pointerleave', () => $('tip').style.display = 'none').on('click', (e, s) => { $('site').value = s; pinned = true; render(); }); }
+        function updateMap() { if (mapDots) mapDots.attr('fill', s => Number.isFinite(get(s, selected)) ? colors(get(s, selected)) : '#cbd5e1').attr('stroke', s => s === $('site').value ? '#2563eb' : '#475569').attr('stroke-width', 2 / mapTransform.k); $('maptime').textContent = fmt(new Date(selected)); drawElevation(); }
+        function drawElevation() { const a = sites.filter(s => Number.isFinite(stations[s]?.[3]) && Number.isFinite(get(s, selected))); const f = frame('elevation', 500, 330, { l: 78, r: 18, t: 20, b: 48 }); const xx = d3.scaleLinear().domain([900, 1800]).range([0, f.w]); const yy = d3.scaleLinear().domain([Math.min(0, d3.min(a, s => get(s, selected)) || 0), Math.max(.001, d3.max(a, s => get(s, selected)) || 0)]).nice().range([f.h, 0]); f.g.append('g').attr('transform', `translate(0,${f.h})`).call(d3.axisBottom(xx).ticks(5)); f.g.append('g').call(d3.axisLeft(yy).ticks(5)); f.g.append('text').attr('x', f.w / 2).attr('y', f.h + 36).attr('text-anchor', 'middle').attr('font-size', 12).text('Station elevation (m)'); axisLabels(f, null, pollutantLabel(), 63); bindStation(f.g.selectAll('circle').data(a).join('circle').attr('cx', s => xx(stations[s][3])).attr('cy', s => yy(get(s, selected))).attr('r', 5).attr('fill', s => s === $('site').value ? '#2563eb' : '#94a3b8').attr('cursor', 'pointer')); $('elevationcount').textContent = a.length + ' reporting stations with known elevation'; }
+        function rank() { const a = sites.map(s => ({ s, v: get(s, selected) })).filter(d => Number.isFinite(d.v)).sort((a, b) => $('ranksort').value === 'alpha' ? displayName(a.s).localeCompare(displayName(b.s)) : ($('ranksort').value === 'asc' ? a.v - b.v : b.v - a.v) || displayName(a.s).localeCompare(displayName(b.s))); const f = frame('rank', 650, Math.max(90, a.length * 19 + 65), { l: 250, r: 55, t: 5, b: 55 }); const xx = d3.scaleLinear().domain([Math.min(0, d3.min(a, d => d.v) || 0), Math.max(.001, d3.max(a, d => d.v) || 0)]).nice().range([0, f.w]), yy = d3.scaleBand().domain(a.map(d => d.s)).range([0, f.h]).padding(.2); f.g.append('g').call(d3.axisLeft(yy).tickSize(0).tickFormat(displayName)); f.g.append('g').attr('transform', `translate(0,${f.h})`).call(d3.axisBottom(xx).ticks(5)); axisLabels(f, pollutantLabel(), 'Monitoring location', 242); f.g.selectAll('rect').data(a).join('rect').attr('x', d => xx(Math.min(0, d.v))).attr('y', d => yy(d.s)).attr('width', d => Math.abs(xx(d.v) - xx(0))).attr('height', yy.bandwidth()).attr('fill', d => d.s === $('site').value ? '#2563eb' : '#94a3b8').on('click', (e, d) => { $('site').value = d.s; render(); }); f.g.selectAll('text.val').data(a).join('text').attr('class', 'val').attr('x', d => xx(Math.max(0, d.v)) + 4).attr('y', d => yy(d.s) + yy.bandwidth() / 2 + 4).attr('font-size', 10).text(d => number(d.v)); if (!a.length) f.g.append('text').text('No readings at this hour'); }
+        function weather() {
+            $('weather').replaceChildren();[['temperature', 'Temperature'], ['relative_humidity', 'Relative humidity (%)'], ['wind_speed', 'Wind speed (feed units)']].forEach(([k, label], i) => {
+                const div = document.createElement('div'); div.id = 'weather' + i; $('weather').append(div); const f = frame(div.id, 390, 175, { l: 65, r: 12, t: 22, b: 50 }), xx = d3.scaleUtc().domain(d3.extent(times)).range([0, f.w]), vals = times.map(t => get($('site').value, t, k)).filter(Number.isFinite), ext = d3.extent(vals); const yy = d3.scaleLinear().domain(vals.length ? [Math.min(0, ext[0]), Math.max(.001, ext[1])] : [0, 1]).nice().range([f.h, 0]); axisLabels(f, timeLabel(), label, 52, 38); f.g.append('g').call(d3.axisLeft(yy).ticks(3)); f.g.append('g').attr('transform', `translate(0,${f.h})`).call(d3.axisBottom(xx).ticks(3).tickFormat(timeTick)); f.g.append('path').datum(times).attr('fill', 'none').attr('stroke', '#0d9488').attr('stroke-width', 1.5).attr('d', d3.line().defined(t => Number.isFinite(get($('site').value, t, k))).x(t => xx(t)).y(t => yy(get($('site').value, t, k)))); f.g.append('line').attr('class', 'weathercursor').attr('y2', f.h).attr('stroke', '#334155').attr('stroke-dasharray', '3 3'); if (!vals.length) f.g.append('text').attr('y', 20).text('No data');
+                const hover = f.g.append('line').attr('y2', f.h).attr('stroke', '#94a3b8').attr('stroke-dasharray', '2 3').attr('pointer-events', 'none').attr('display', 'none');
+                const dot = f.g.append('circle').attr('r', 4).attr('fill', '#0d9488').attr('stroke', 'white').attr('pointer-events', 'none').attr('display', 'none');
+                f.g.append('rect').attr('width', f.w).attr('height', f.h).attr('fill', 'transparent').on('pointermove pointerdown', function (e) {
+                    const t = times[d3.bisectCenter(times, +xx.invert(d3.pointer(e, this)[0]))];
+                    const v = get($('site').value, t, k), valid = Number.isFinite(v);
+                    const tip = $('tip'); tip.replaceChildren();
+                    const heading = document.createElement('strong'); heading.textContent = displayName($('site').value); tip.append(heading);
+                    const date = document.createElement('div'); date.textContent = fmt(new Date(t)); tip.append(date);
+                    const value = document.createElement('div'); value.textContent = label + ': ' + (valid ? String(v) + (k === 'relative_humidity' ? '%' : '') : 'No data'); tip.append(value);
+                    tip.style.display = 'block'; tip.style.left = Math.max(0, Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8)) + 'px'; tip.style.top = Math.max(0, Math.min(e.clientY + 12, innerHeight - tip.offsetHeight - 8)) + 'px';
+                    hover.attr('x1', xx(t)).attr('x2', xx(t)).attr('display', null); dot.attr('cx', xx(t)).attr('cy', valid ? yy(v) : 0).attr('display', valid ? null : 'none');
+                }).on('pointerleave pointercancel', () => { $('tip').style.display = 'none'; hover.attr('display', 'none'); dot.attr('display', 'none'); });
+            });
+        }
+        function update(t) {
+            selected = t; $('pinstatus').textContent = (pinned ? 'Pinned: ' : 'Following hover: ') + fmt(new Date(t)); $('unpin').disabled = !pinned; d3.select('#cursor').attr('x1', x(t)).attr('x2', x(t)); const v = get($('site').value, t); d3.select('#dot').attr('display', Number.isFinite(v) ? null : 'none').attr('cx', x(t)).attr('cy', Number.isFinite(v) ? window.timelineY(v) : 0); updateMap(); d3.selectAll('.weathercursor').attr('x1', d3.scaleUtc().domain(d3.extent(times)).range([0, 313])(t)).attr('x2', d3.scaleUtc().domain(d3.extent(times)).range([0, 313])(t)); const pm = get($('site').value, t, 'pm25_24hr_avg'); const tier = !Number.isFinite(pm) || pm < 0 ? -1 : pm >= 55.5 ? 3 : pm >= 35.5 ? 2 : pm >= 9.1 ? 1 : 0; const labels = ['Good range', 'Moderate range', 'Unhealthy for sensitive groups range', 'Unhealthy or worse range']; Array.from($('tierkey').children).forEach((el, i) => el.style.outline = (i === (tier < 0 ? 4 : tier) ? '2px solid #334155' : 'none')); $('readout').replaceChildren();
+            const readoutRows = [
+                ['Site', displayName($('site').value)],
+                ['Date', d3.utcFormat('%B %d %-I:%M %p')(new Date(t)).replace(/(AM|PM)$/, m => m.toLowerCase())],
+                ['24-hour PM2.5', Number.isFinite(pm) ? number(pm) + ' µg/m³' : 'No data'],
+                ['Category', labels[tier] || 'Insufficient data']
+            ];
+            for (const [label, value] of readoutRows) {
+                const row = document.createElement('div'), bold = document.createElement('strong');
+                bold.textContent = label + ': ';
+                row.append(bold, document.createTextNode(value));
+                $('readout').append(row);
+            } const actions = [['Usual activity', 'Usual activity', 'Usual activity', 'Usual activity', 'Watch symptoms', 'Watch symptoms'], ['Usual activity', 'Watch symptoms', 'Usual activity', 'Watch symptoms', 'Watch symptoms', 'Reduce if symptomatic'], ['Usual activity', 'Watch symptoms', 'Watch symptoms', 'Reduce prolonged exertion', 'Reduce prolonged exertion', 'Reduce prolonged exertion'], ['Watch symptoms', 'Reduce exertion', 'Reduce prolonged exertion', 'Avoid prolonged exertion', 'Reduce prolonged exertion', 'Avoid prolonged exertion']]; $('matrix').replaceChildren();['Light activity', 'Moderate aerobic', 'Vigorous activity'].forEach((name, i) => { const tr = $('matrix').insertRow(); const th = document.createElement('th'); th.textContent = name; tr.append(th); for (let j = 0; j < 2; j++) { const td = tr.insertCell(), a = actions[tier]?.[i * 2 + j] || 'No data'; td.textContent = a; td.className = a.startsWith('Avoid') ? 'high' : a.startsWith('Reduce') || a.startsWith('Watch') ? 'mod' : a === 'No data' ? '' : 'low'; } }); rank();
+        }
+        for (const id of ['site', 'compare', 'window', 'metric']) $(id).addEventListener('change', () => { if (raw.length) render(); }); $('unpin').addEventListener('click', () => { if (!raw.length) return; pinned = false; update(selected); }); $('ranksort').addEventListener('change', () => { if (raw.length) rank(); }); function loadDocument(doc) { if (doc.querySelector('parsererror')) throw Error('Invalid XML'); const next = []; for (const s of doc.querySelectorAll('site')) for (const d of s.querySelectorAll('data')) { const dt = d.querySelector('date')?.textContent.trim(), m = dt?.match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2}:\d{2})$/); if (!m) continue; const r = { site: s.querySelector('name').textContent.trim(), date: `${m[3]}-${m[1]}-${m[2]}T${m[4]}` }; for (const el of d.children) if (el.tagName !== 'date') { const v = el.textContent.trim(); r[el.tagName] = v !== '' && Number.isFinite(+v) ? +v : null; } next.push(r); } if (!next.length) throw Error('No records'); raw = next; init(); }
+        async function loadFeed() { try { const doc = await d3.xml('../utahAirQualityFeed.php', { cache: 'no-store' }); loadDocument(doc); $('loadstatus').textContent = 'Successfully Loaded DEQ Air Quality Feed'; } catch (err) { $('loadstatus').textContent = 'Could not load ../utahAirQualityFeed.php: ' + err.message + '. Use a local server started from the parent project directory.'; } }
+        loadFeed();
+    </script>
+</body>
+</html>
